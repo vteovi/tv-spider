@@ -8,15 +8,37 @@ var rule = {
     class_url: 'movie&tv&anime&variety&documentary&duanju',
     url: '/fyclass?page=fypage',
 
-    // ===== 搜索 =====
-    searchUrl: '/search?q=**',
+    // ===== 搜索：站内搜索接口 /api/suggest =====
+    searchUrl: 'https://www.owldrama.com/api/suggest?q=**',
     searchable: 1,
     quickSearch: 1,
+    搜索: `js:
+        var list = [];
+        try {
+            var raw = request('https://www.owldrama.com/api/suggest?q=' + encodeURIComponent(KEY));
+            var arr = raw ? JSON.parse(raw) : [];
+            for (var i = 0; i < arr.length; i++) {
+                var it = arr[i];
+                if (!it || !it.href) continue;
+                var nm = it.name || '';
+                if (it.year) nm = nm + ' (' + it.year + ')';
+                var rem = [];
+                if (it.kindLabel) rem.push(it.kindLabel);
+                if (it.label) rem.push(it.label);
+                list.push({
+                    vod_id: 'https://www.owldrama.com' + it.href,
+                    vod_name: nm,
+                    vod_pic: it.poster || '',
+                    vod_remarks: rem.join(' ')
+                });
+            }
+        } catch (e) {}
+        VODS = list;
+    `,
 
     // ===== 列表 =====
     推荐: 'ul.hot-grid>li,ul.grid-cols-3>li;p.pc-name&&Text;img&&src;.pc-tag&&Text;a&&href',
     一级: 'ul.hot-grid>li,ul.grid-cols-3>li;p.pc-name&&Text;img&&src;.pc-tag&&Text;a&&href',
-    搜索: 'ul.hot-grid>li,ul.grid-cols-3>li;p.pc-name&&Text;img&&src;.pc-tag&&Text;a&&href',
 
     // Sec-Fetch-* 是获取 /api/lines 播放数据的必要条件（缺了会被 403）
     headers: {
