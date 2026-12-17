@@ -5,14 +5,7 @@
       "name": "夜猫追剧[Owldrama]",
       "type": 3,
       "api": "https://raw.githubusercontent.com/hjdhnx/dr_py/main/lib/drpy2.min.js",
-      "ext": "https://raw.githubusercontent.com/vteovi/tv-spider/master/js/%E5%A4%9C%E7%8C%AB%E8%BF%BD%E5%89%A7.js"
-    },
-    {
-      "key": "cechi-drpy",
-      "name": "策驰影视[JS]",
-      "type": 3,
-      "api": "https://raw.githubusercontent.com/hjdhnx/dr_py/main/lib/drpy2.min.js",
-      "ext": "https://raw.githubusercontent.com/vteovi/tv-spider/master/js/%E7%AD%96%E9%A9%B0%E5%BD%B1%E8%A7%86.js"
+      "ext": "https://raw.githubusercontent.com/vteovi/tv-spider/master/js/owldrama.js"
     }
   ],
   "lives": [],
@@ -30,11 +23,6 @@
     {
       "name": "parse_yemu",
       "url": "https://jx.yemu.xyz/?url=",
-      "type": 0
-    },
-    {
-      "name": "parse_waifu",
-      "url": "https://jx.waifu.me/?url=",
       "type": 0
     }
   ]
