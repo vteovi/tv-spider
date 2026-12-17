@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- TVBox 爬虫工程本身不需要任何组件，只用它来打包 jar -->
+</manifest>

@@ -1,0 +1,70 @@
+// TVBox 爬虫 Jar 模块
+// 继承 CatVodTVSpider 框架的 Spider 基类，重写 5 个核心方法
+// 最终通过 Root build jar 任务打包成 custom_spider.jar
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.github.catvod'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.github.catvod"
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // 关键：TVBox 爬虫工程不需要签名
+    signingConfigs {
+        release {
+            storeFile file("debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    // ===== TVBox CatVodTVSpider 框架 =====
+    // 这是宿主 TVBox 注入的类，打包时用 compileOnly 不打进 jar
+    compileOnly 'com.github.catvod:spider:1.0.0'
+
+    // ===== 网络与解析库（需要打进 jar）=====
+    // OkHttp —— HTTP 请求
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    // Jsoup —— HTML 解析
+    implementation 'org.jsoup:jsoup:1.17.2'
+
+    // Fastjson2 —— JSON 解析（TVBox 默认也用这个）
+    implementation 'com.alibaba.fastjson2:fastjson2:2.0.51'
+    implementation 'com.alibaba.fastjson2:fastjson2-extension:2.0.51'
+
+    // JSON in JSON
+    implementation 'org.json:json:20240303'
+}
+
+// ===== 打包 custom_spider.jar =====
+// TVBox 加载的 jar 是 dex 转成的 jar（d8/dx 产物的 classes.jar）
+// 在 Android Studio Terminal 执行: gradle :app:assembleRelease
+// 然后从 app/build/intermediates/runtime_jar/release/ 里拿 classes.jar
+task copyJar(type: Copy) {
+    dependsOn 'assembleRelease'
+    def intermediates = file("${buildDir}/intermediates/runtime_jar/release")
+    from intermediates
+    into "${rootDir}/jar"
+}

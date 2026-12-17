@@ -1,0 +1,28 @@
+# ===== Java / Gradle =====
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# ===== Android Studio =====
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# ===== Node =====
+node_modules/
+
+# ===== 临时文件 =====
+*.log
+*.tmp
+*~
+__pycache__/
+*.pyc
+
+# ===== IDE =====
+.vscode/
+*.swp

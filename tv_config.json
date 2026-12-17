@@ -1,0 +1,13 @@
+{
+  "sites": [
+    {
+      "key": "cechi-drpy",
+      "name": "策驰影视[JS]",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/hjdhnx/dr_py/main/lib/drpy2.min.js",
+      "ext": "https://你的GitHub用户名.github.io/tv/js/策驰影视.js"
+    }
+  ],
+  "lives": [],
+  "parses": []
+}
