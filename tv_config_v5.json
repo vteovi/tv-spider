@@ -1,0 +1,29 @@
+{
+  "sites": [
+    {
+      "key": "owldrama",
+      "name": "夜猫追剧[Owldrama]",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/hjdhnx/dr_py/main/libs/drpy2.min.js",
+      "ext": "https://raw.githubusercontent.com/vteovi/tv-spider/master/js/owldrama_v5.js"
+    }
+  ],
+  "lives": [],
+  "parses": [
+    {
+      "name": "parse_xmflv",
+      "url": "https://jx.xmflv.com/?url=",
+      "type": 0
+    },
+    {
+      "name": "parse_jiujiu",
+      "url": "https://jx.99m3u8.com/?url=",
+      "type": 0
+    },
+    {
+      "name": "parse_yemu",
+      "url": "https://jx.yemu.xyz/?url=",
+      "type": 0
+    }
+  ]
+}
