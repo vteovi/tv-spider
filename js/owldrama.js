@@ -57,24 +57,44 @@ var rule = {
                 var apiHtml = request('https://www.owldrama.com/api/lines/' + wid);
                 if (apiHtml && apiHtml.length > 20) {
                     var data = JSON.parse(apiHtml);
-                    var lines = data.lines || [];
+                    var allLines = data.lines || [];
+                    var defS = data.defaultSeason;
+
+                    // 多季作品只保留当前季的线路，避免同名线路重复
+                    var seasonLines = [];
+                    for (var i = 0; i < allLines.length; i++) {
+                        var l = allLines[i];
+                        if (defS != null && l.season != null && l.season != defS) continue;
+                        seasonLines.push(l);
+                    }
+
                     var fromArr = [];
                     var urlArr = [];
-                    for (var i = 0; i < lines.length; i++) {
-                        var line = lines[i];
-                        var eps = line.episodes || [];
-                        if (eps.length === 0) continue;
-                        var epList = [];
-                        for (var j = 0; j < eps.length; j++) {
-                            var nm = eps[j].name ? String(eps[j].name).trim() : ('第' + (j + 1) + '集');
-                            var u = eps[j].url || '';
-                            if (u) epList.push(nm + '$' + u);
-                        }
-                        if (epList.length > 0) {
-                            fromArr.push(line.sourceName || line.sourceId || ('线路' + (i + 1)));
+                    function build(list) {
+                        var used = {};
+                        for (var i = 0; i < list.length; i++) {
+                            var line = list[i];
+                            var eps = line.episodes || [];
+                            var epList = [];
+                            for (var j = 0; j < eps.length; j++) {
+                                var u = eps[j].url || '';
+                                // 跳过 /api/play 相对地址（需要 play_session，直连会被 403）
+                                if (u.indexOf('http') !== 0) continue;
+                                var nm = eps[j].name ? String(eps[j].name).trim() : ('第' + (j + 1) + '集');
+                                epList.push(nm + '$' + u);
+                            }
+                            if (epList.length === 0) continue;
+                            var ln = line.sourceName || line.sourceId || ('线路' + (i + 1));
+                            if (used[ln]) continue;
+                            used[ln] = 1;
+                            fromArr.push(ln);
                             urlArr.push(epList.join('#'));
                         }
                     }
+
+                    build(seasonLines);
+                    if (fromArr.length === 0) build(allLines);
+
                     vod.vod_play_from = fromArr.join('$$$');
                     vod.vod_play_url = urlArr.join('$$$');
                     vod.vod_remarks = fromArr.length > 0 ? (fromArr.length + '条线路') : '';
@@ -84,6 +104,10 @@ var rule = {
         VOD = vod;
     `,
 
-    // m3u8 是直链，parse=0 直接播，不需要嗅探
+    // m3u8 已是直链：用 lazy 把 parse 置为 0，直接播放不做嗅探
+    play_parse: true,
+    lazy: `js:
+        input = {parse: 0, jx: 0, url: input};
+    `,
     sniffer: 0,
 };
