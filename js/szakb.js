@@ -1,8 +1,11 @@
 // ============================================================
 // 大师兄影视 szakb.com — drpy2 type=3
-// 海洋CMS 10 纯 SSR，所有内容直接嵌 HTML
-// 一级/推荐: drpy2 CSS 简化语法（最稳妥）
-// 搜索/二级/lazy: js: 模式 + 外部全局函数
+// 海洋CMS 10 纯 SSR
+// 一级/推荐: CSS 简化语法（稳定）
+// 搜索/二级/lazy: js: 模式 + 全局函数（rule 外定义）
+// 关键: js: 块内正则字面量的反斜杠必须双写！
+//   例: /[\\s\\S]*?/  运行时才是  /[\s\S]*?/
+//       /https?:\\/\\//  运行时才是  /https?:\/\//
 // ============================================================
 
 var rule = {
@@ -23,7 +26,7 @@ var rule = {
     },
 
     // ========================================================
-    // ===== 推荐 / 一级 —— 用 drpy2 CSS 简化语法 =====
+    // ===== 推荐 / 一级 —— CSS 简化语法 =====
     // 容器: .myui-vodlist__box (卡片完整包裹 div)
     // 字段: .myui-vodlist__thumb 的 title/pic; .pic-text 的更新状态; a&&href(自动取第一个a的href)
     // ========================================================
@@ -32,8 +35,7 @@ var rule = {
 
     // ========================================================
     // ===== 搜索 =====
-    // URL: /dsxyysearch/{keyword}-------------.html
-    // 搜索结果 DOM 和列表页同构，直接用全局函数 parseCards
+    // 全局函数 parseCards 在 rule 外定义，不走模板字符串转义
     // ========================================================
     searchable: 1,
     quickSearch: 1,
@@ -41,8 +43,7 @@ var rule = {
     搜索: `js: VODS = parseCards(rule.host + '/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');`,
 
     // ========================================================
-    // ===== 二级详情 =====
-    // input = /dsxyydetail/xxx.html 或完整 URL
+    // ===== 二级详情（所有正则字面量反斜杠双写！）=====
     // ========================================================
     二级: `js:
         var vod = { vod_id: input, vod_name: '', vod_pic: '', vod_remarks: '', vod_content: '', vod_play_from: '', vod_play_url: '' };
@@ -50,6 +51,7 @@ var rule = {
             var reqUrl = input;
             if (reqUrl.indexOf('http') !== 0) reqUrl = rule.host + reqUrl;
 
+            // vodId 提取 —— 正则字面量里 \\d 才是 \d
             var idMatch = String(input).match(/(\\d{5,})/);
             if (!idMatch) { VOD = vod; return; }
             var vodId = idMatch[1];
@@ -58,17 +60,20 @@ var rule = {
             var raw = request(reqUrl);
             if (!raw) { VOD = vod; return; }
 
+            // h1 title —— [\\s\\S] 才是 [\s\S]
             var m;
             m = raw.match(/<h1[^>]*class="[^"]*title[^"]*"[^>]*>([\\s\\S]*?)<\\/h1>/);
             if (m) vod.vod_name = m[1].replace(/<[^>]+>/g, '').trim();
 
+            // data-original —— https?:\\/\\/ 才是 https?:\/\/
             m = raw.match(/data-original="(https?:\\/\\/[^"]+)"/);
             if (m) vod.vod_pic = m[1];
 
+            // content desc
             m = raw.match(/class="[^"]*content[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/);
             if (m) vod.vod_content = m[1].replace(/<[^>]+>/g, '').trim();
 
-            // 集数链接 —— 严格按 vodId 过滤，避免详情页混推荐集数
+            // 集数链接 —— new RegExp 在模板字符串里 \\ 变成 \，所以 \\/ 变成 \/
             var linkPat = new RegExp('href="(\\/dsxyyplay\\/' + vodId + '-(\\d+)-(\\d+)\\.html)"[^>]*>([^<]+)<', 'g');
             var srcMap = {};
             var srcOrder = [];
@@ -95,6 +100,7 @@ var rule = {
                     if (firstUrl.indexOf('http') !== 0) firstUrl = rule.host + firstUrl;
                     var firstRaw = request(firstUrl);
                     if (firstRaw) {
+                        // player_aaaa —— \\{ \\} 才是 \{ \}，<\\/ 才是 <\/
                         var pm = firstRaw.match(/player_aaaa=(\\{.*?\\})<\\//);
                         if (pm) {
                             var obj = JSON.parse(pm[1]);
@@ -118,7 +124,7 @@ var rule = {
     `,
 
     // ========================================================
-    // ===== 播放 lazy =====
+    // ===== 播放 lazy（正则反斜杠双写！）=====
     // ========================================================
     play_parse: true,
     lazy: `js:
@@ -127,6 +133,7 @@ var rule = {
             if (reqUrl.indexOf('http') !== 0) reqUrl = rule.host + reqUrl;
             var raw = request(reqUrl);
             if (raw) {
+                // \\{.*?\\} 才是 \{.*?\}  <\\/ 才是 <\/
                 var pm = raw.match(/player_aaaa=(\\{.*?\\})<\\//);
                 if (pm) {
                     var obj = JSON.parse(pm[1]);
@@ -140,15 +147,15 @@ var rule = {
 };
 
 // ========================================================
-// ===== 全局函数：parseCards(url) → 搜索页/首页卡片 =====
-// 放在 rule 外面，drpy2 所有 js: 块共享
+// ===== 全局函数：parseCards(url) —— 在 rule 外面定义，不走模板字符串转义 =====
+// 所以这里的正则字面量用单反斜杠即可！
 // ========================================================
 function parseCards(url) {
     var list = [];
     try {
         var raw = request(url);
         if (!raw) return list;
-        // 匹配 .myui-vodlist__thumb 的 href/title/data-original + 兄弟节点的 .pic-text
+        // 直接单反斜杠（rule 外面，无模板字符串）
         var pat = /<a[^>]+class="[^"]*myui-vodlist__thumb[^"]*"[^>]*href="(\/dsxyydetail\/\d+\.html)"[^>]*title="([^"]*)"[^>]*data-original="([^"]+)"[\s\S]*?<span class="pic-text[^"]*">([^<]*)<\/span>/g;
         var m, seen = {};
         while ((m = pat.exec(raw)) !== null) {
