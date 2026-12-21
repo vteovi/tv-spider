@@ -1,7 +1,8 @@
 // ============================================================
-// 大师兄影视 szakb.com — drpy2 type=3  纯 js 模式
+// 大师兄影视 szakb.com — drpy2 type=3
 // 海洋CMS 10 纯 SSR，所有内容直接嵌 HTML
-// 全链路 JS 正则解析，绕开 drpy2 CSS 简化语法的不确定性
+// 一级/推荐: drpy2 CSS 简化语法（最稳妥）
+// 搜索/二级/lazy: js: 模式 + 外部全局函数
 // ============================================================
 
 var rule = {
@@ -12,6 +13,7 @@ var rule = {
     // ===== 分类 =====
     class_name: '电影&电视剧&综艺&动漫&短剧',
     class_url: '1&2&3&4&37',
+    // 分页: /dsxyy/1-1.html  /dsxyy/1-2.html
     url: '/dsxyy/fyclass-fypage.html',
 
     // ===== Headers =====
@@ -21,45 +23,26 @@ var rule = {
     },
 
     // ========================================================
-    // ===== 推荐（首页）=====
-    // 海洋CMS 首页有和分类页同构的卡片，直接复用一级的解析
+    // ===== 推荐 / 一级 —— 用 drpy2 CSS 简化语法 =====
+    // 容器: .myui-vodlist__box (卡片完整包裹 div)
+    // 字段: .myui-vodlist__thumb 的 title/pic; .pic-text 的更新状态; a&&href(自动取第一个a的href)
     // ========================================================
-    推荐: `js:
-        var list = [];
-        try {
-            var raw = request(rule.host + '/');
-            list = parseCards(raw);
-        } catch (e) {}
-        VODS = list;
-    `,
-
-    // ========================================================
-    // ===== 一级列表 =====
-    // 全局函数 parseCards() 统一被 推荐/一级/搜索 调用
-    // ========================================================
-    一级: `js:
-        VODS = parseCards(request(input));
-    `,
+    推荐: '.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;a&&href',
+    一级: '.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;a&&href',
 
     // ========================================================
     // ===== 搜索 =====
-    // URL: /dsxyysearch/{keyword}-------------.html  (URL编码 + 13横杠过滤)
+    // URL: /dsxyysearch/{keyword}-------------.html
+    // 搜索结果 DOM 和列表页同构，直接用全局函数 parseCards
     // ========================================================
     searchable: 1,
     quickSearch: 1,
     searchUrl: '/dsxyysearch/key-------------.html',
-    搜索: `js:
-        var list = [];
-        try {
-            var raw = request(rule.host + '/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');
-            list = parseCards(raw);
-        } catch (e) {}
-        VODS = list;
-    `,
+    搜索: `js: VODS = parseCards(rule.host + '/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');`,
 
     // ========================================================
     // ===== 二级详情 =====
-    // 输入: 相对或绝对 URL，先补 host，再按 vodId 过滤集数
+    // input = /dsxyydetail/xxx.html 或完整 URL
     // ========================================================
     二级: `js:
         var vod = { vod_id: input, vod_name: '', vod_pic: '', vod_remarks: '', vod_content: '', vod_play_from: '', vod_play_url: '' };
@@ -75,7 +58,6 @@ var rule = {
             var raw = request(reqUrl);
             if (!raw) { VOD = vod; return; }
 
-            // 基础信息
             var m;
             m = raw.match(/<h1[^>]*class="[^"]*title[^"]*"[^>]*>([\\s\\S]*?)<\\/h1>/);
             if (m) vod.vod_name = m[1].replace(/<[^>]+>/g, '').trim();
@@ -86,25 +68,20 @@ var rule = {
             m = raw.match(/class="[^"]*content[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/);
             if (m) vod.vod_content = m[1].replace(/<[^>]+>/g, '').trim();
 
-            // 集数链接 —— 严格按 vodId 过滤
+            // 集数链接 —— 严格按 vodId 过滤，避免详情页混推荐集数
             var linkPat = new RegExp('href="(\\/dsxyyplay\\/' + vodId + '-(\\d+)-(\\d+)\\.html)"[^>]*>([^<]+)<', 'g');
             var srcMap = {};
             var srcOrder = [];
             var lm;
             while ((lm = linkPat.exec(raw)) !== null) {
-                var fullUrl = lm[1];
-                var srcId   = lm[2];
-                var epNum   = parseInt(lm[3]);
-                var epName  = lm[4].trim();
-                if (!srcMap[srcId]) {
-                    srcMap[srcId] = [];
-                    srcOrder.push(srcId);
-                }
-                srcMap[srcId].push({ num: epNum, name: epName || ('第' + epNum + '集'), url: fullUrl });
+                var srcId = lm[2];
+                var epNum = parseInt(lm[3]);
+                var epName = lm[4].trim() || ('第' + epNum + '集');
+                if (!srcMap[srcId]) { srcMap[srcId] = []; srcOrder.push(srcId); }
+                srcMap[srcId].push({ num: epNum, name: epName, url: lm[1] });
             }
             if (srcOrder.length === 0) { VOD = vod; return; }
 
-            // 构造线路
             var fromArr = [];
             var urlArr = [];
             for (var s = 0; s < srcOrder.length; s++) {
@@ -112,7 +89,6 @@ var rule = {
                 var eps = srcMap[sid];
                 eps.sort(function(a, b) { return a.num - b.num; });
 
-                // 请求首集播放页拿 from 字段
                 var srcName = '播放源' + (s + 1);
                 try {
                     var firstUrl = eps[0].url;
@@ -134,7 +110,6 @@ var rule = {
                 fromArr.push(srcName);
                 urlArr.push(epStrs.join('#'));
             }
-
             vod.vod_play_from = fromArr.join('$$$');
             vod.vod_play_url  = urlArr.join('$$$');
             vod.vod_remarks   = fromArr.length + '个播放源';
@@ -144,8 +119,6 @@ var rule = {
 
     // ========================================================
     // ===== 播放 lazy =====
-    // input = /dsxyyplay/{vodId}-{srcId}-{epNum}.html
-    // 从 player_aaaa JSON 里取 url
     // ========================================================
     play_parse: true,
     lazy: `js:
@@ -167,31 +140,30 @@ var rule = {
 };
 
 // ========================================================
-// ===== 全局辅助函数：parseCards(html) → [{vod_id, vod_name, vod_pic, vod_remarks}]
-// drpy2 的 js: 块之间共享作用域，这里定义后 推荐/一级/搜索 都能调用
+// ===== 全局函数：parseCards(url) → 搜索页/首页卡片 =====
+// 放在 rule 外面，drpy2 所有 js: 块共享
 // ========================================================
-function parseCards(html) {
+function parseCards(url) {
     var list = [];
-    if (!html) return list;
-    // 匹配 <li class="col-lg-8 col-md-6 col-sm-4 col-xs-3"> 内部的完整卡片结构
-    // 一次性提取 href / title / data-original / pic-text
-    var pat = /<a[^>]+class="[^"]*myui-vodlist__thumb[^"]*"[^>]*href="(\/dsxyydetail\/\d+\.html)"[^>]*title="([^"]*)"[^>]*data-original="([^"]+)"[\s\S]*?<span class="pic-text[^"]*">([^<]*)<\/span>/g;
-    var m;
-    var seen = {};
-    while ((m = pat.exec(html)) !== null) {
-        var href = m[1];
-        if (seen[href]) continue;
-        seen[href] = 1;
-        var name = m[2].trim();
-        var pic  = m[3];
-        var rem  = m[4].trim();
-        if (!name) continue;
-        list.push({
-            vod_id:     href,          // drpy2 会自动拼 rule.host
-            vod_name:   name,
-            vod_pic:    pic,
-            vod_remarks: rem
-        });
-    }
+    try {
+        var raw = request(url);
+        if (!raw) return list;
+        // 匹配 .myui-vodlist__thumb 的 href/title/data-original + 兄弟节点的 .pic-text
+        var pat = /<a[^>]+class="[^"]*myui-vodlist__thumb[^"]*"[^>]*href="(\/dsxyydetail\/\d+\.html)"[^>]*title="([^"]*)"[^>]*data-original="([^"]+)"[\s\S]*?<span class="pic-text[^"]*">([^<]*)<\/span>/g;
+        var m, seen = {};
+        while ((m = pat.exec(raw)) !== null) {
+            var href = m[1];
+            if (seen[href]) continue;
+            seen[href] = 1;
+            var name = m[2].trim();
+            if (!name) continue;
+            list.push({
+                vod_id: href,
+                vod_name: name,
+                vod_pic: m[3],
+                vod_remarks: m[4].trim()
+            });
+        }
+    } catch (e) {}
     return list;
 }
