@@ -22,10 +22,11 @@
       "key": "szakb",
       "name": "大师兄影视",
       "type": 3,
-      "api": "https://raw.githubusercontent.com/hjdhnx/dr_py/main/libs/drpy2.min.js",
-      "ext": "https://raw.githubusercontent.com/vteovi/tv-spider/master/js/szakb.js",
+      "api": "https://raw.githubusercontent.com/vteovi/tv-spider/master/py/szakb.py",
       "searchable": 1,
-      "quickSearch": 1
+      "quickSearch": 1,
+      "filterable": 0,
+      "changeable": 0
     }
   ],
   "lives": [],

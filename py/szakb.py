@@ -139,15 +139,16 @@ class Spider(BaseSpider):
     # 辅助函数
     # ============================================================
     def _get(self, url):
-        """HTTP GET"""
+        """HTTP GET — CatVod Python 用 net.get(url, headers)"""
         try:
-            result = self.net.httpGet(url, headers=self.headers)
-            # CatVod 的 httpGet 返回可能是 dict 或 str
-            if isinstance(result, dict):
-                return result.get("content", "") or result.get("body", "") or ""
-            return result or ""
+            return self.net.get(url, self.headers) or ""
         except Exception:
-            return ""
+            # fallback: net.req
+            try:
+                resp = self.net.req(url, self.headers)
+                return resp.get("body", "") or ""
+            except Exception:
+                return ""
 
     def _parse_cards(self, raw):
         """
