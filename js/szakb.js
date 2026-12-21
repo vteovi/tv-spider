@@ -1,8 +1,9 @@
 // ============================================================
 // 大师兄影视 szakb.com 爬虫 — drpy2 type=3
-// 网站类型: 海洋CMS 10 (OceanCMS) 纯 SSR
-// 作者: TVBox
+// 网站: 海洋CMS 10 纯 SSR
 // 日期: 2026-12-21
+// 最终修复: 用 JSON.parse 解 player_aaaa；按 vodId 过滤集数；
+//          正确的 regex literal 语法（\{ 匹配字面花括号）
 // ============================================================
 
 var rule = {
@@ -10,7 +11,6 @@ var rule = {
     host: 'https://www.szakb.com',
 
     // ===== 分类 =====
-    // 电影=1 电视剧=2 综艺=3 动漫=4 短剧=37
     class_name: '电影&电视剧&综艺&动漫&短剧',
     class_url: '1&2&3&4&37',
     url: '/dsxyy/fyclass-fypage.html',
@@ -21,31 +21,29 @@ var rule = {
         'Accept-Language': 'zh-CN,zh;q=0.9',
     },
 
-    // ===== 一级列表（SSR HTML 直接 CSS 解析）=====
-    // 卡片结构: div.myui-vodlist__box > a.myui-vodlist__thumb[title,data-original,href] > span.pic-text
-    一级: '.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;.myui-vodlist__thumb&&href',
-    推荐: '.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;.myui-vodlist__thumb&&href',
+    // ===== 一级列表 =====
+    一级: '.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;.myui-vodlist__thumb&&href',
+    推荐: '.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;.myui-vodlist__thumb&&href',
 
     // ========================================================
     // ===== 搜索 =====
-    // URL: /dsxyysearch/{keyword}-------------.html  (URL编码 + 13个横杠)
-    // 搜索结果 DOM 和列表页同构
     // ========================================================
     searchable: 1,
     quickSearch: 1,
     searchUrl: '/dsxyysearch/key-------------.html',
-    搜索: `.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;.myui-vodlist__thumb&&href`,
+    搜索: `.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;.myui-vodlist__thumb&&href`,
 
     // ========================================================
     // ===== 二级详情 =====
-    // 从详情页 HTML 里正则提取:
-    //   1. 基础信息（title/photo/remark）
-    //   2. 集数链接 /dsxyyplay/{vodId}-{src}-{ep}.html
-    //   3. 按 src 分组成多条线路
+    // 输入: /dsxyydetail/{vodId}.html
+    // 1. 提取 vodId
+    // 2. 请求详情页 HTML
+    // 3. new RegExp 按 vodId 过滤集数链接（正则里的 / 不需要转义，反斜杠要转义成 \\）
+    // 4. 按 srcId 分组，对每个源请求第一集拿 from 字段
     // ========================================================
     二级: `js:
         var vod = {
-            vod_id: '',
+            vod_id: input,
             vod_name: '',
             vod_pic: '',
             vod_remarks: '',
@@ -54,74 +52,70 @@ var rule = {
             vod_play_url: ''
         };
         try {
+            var idMatch = String(input).match(/(\\d{5,})/);
+            if (!idMatch) { VOD = vod; return; }
+            var vodId = idMatch[1];
+            vod.vod_id = vodId;
+
             var raw = request(input);
             if (!raw) { VOD = vod; return; }
 
-            // 1. 基础信息
+            // 基础信息
             var m;
             m = raw.match(/<h1[^>]*class="[^"]*title[^"]*"[^>]*>([\\s\\S]*?)<\\/h1>/);
             if (m) vod.vod_name = m[1].replace(/<[^>]+>/g, '').trim();
 
-            m = raw.match(/class="[^"]*vod-list__pic[^"]*"[^>]*>.*?data-original="([^"]+)"/);
-            if (!m) m = raw.match(/class="[^"]*thumb[^"]*"[^>]*>.*?data-original="([^"]+)"/);
+            m = raw.match(/data-original="(https?:\\/\\/[^"]+)"/);
             if (m) vod.vod_pic = m[1];
 
-            m = raw.match(/class="[^"]*content[^"]*"[^>]*>([\\s\\S]*?)<\\/[^>]+>/);
+            m = raw.match(/class="[^"]*content[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/);
             if (m) vod.vod_content = m[1].replace(/<[^>]+>/g, '').trim();
 
-            // 2. 提取所有集数链接 - 只取第一个匹配 group 里的集数列表
-            // 详情页的集数链接结构是 li.btn a[href, text]
-            var allLinks = raw.match(/href="(\\/dsxyyplay\\/\\d+-\\d+-\\d+\\.html)"[^>]*>([^<]+)<\\/a>/g);
-            if (!allLinks || allLinks.length === 0) { VOD = vod; return; }
-
-            // 3. 解析每条: 按源ID分组
-            var srcMap = {};     // { srcId: [{name, url}] }
+            // 集数链接 —— 必须按 vodId 过滤
+            // RegExp 构造字符串里 \\/ = 匹配字面 \/
+            var linkPat = new RegExp('href="(\\/dsxyyplay\\/' + vodId + '-(\\d+)-(\\d+)\\.html)"[^>]*>([^<]+)<', 'g');
+            var srcMap = {};
             var srcOrder = [];
-            var vodIdMatch = null;
-
-            for (var i = 0; i < allLinks.length; i++) {
-                var hrefMatch = allLinks[i].match(/href="(\\/dsxyyplay\\/(\\d+)-(\\d+)-(\\d+)\\.html)"[^>]*>([^<]+)/);
-                if (!hrefMatch) continue;
-                var playUrl = hrefMatch[1];
-                var curVodId = hrefMatch[2];
-                var srcId = hrefMatch[3];
-                var epNum = parseInt(hrefMatch[4]);
-                var epName = hrefMatch[5].trim();
-                if (!vodIdMatch) vodIdMatch = curVodId;
-
+            var lm;
+            while ((lm = linkPat.exec(raw)) !== null) {
+                var fullUrl = lm[1];
+                var srcId   = lm[2];
+                var epNum   = parseInt(lm[3]);
+                var epName  = lm[4].trim();
                 if (!srcMap[srcId]) {
                     srcMap[srcId] = [];
                     srcOrder.push(srcId);
                 }
-                srcMap[srcId].push({ num: epNum, name: epName || ('第' + epNum + '集'), url: playUrl });
+                srcMap[srcId].push({ num: epNum, name: epName || ('第' + epNum + '集'), url: fullUrl });
             }
+            if (srcOrder.length === 0) { VOD = vod; return; }
 
-            vod.vod_id = vodIdMatch || input;
-
-            // 4. 构造线路
+            // 构造线路
             var fromArr = [];
             var urlArr = [];
             for (var s = 0; s < srcOrder.length; s++) {
                 var sid = srcOrder[s];
                 var eps = srcMap[sid];
-                if (!eps || eps.length === 0) continue;
-                // 按集号排序
                 eps.sort(function(a, b) { return a.num - b.num; });
 
-                // 先请求每个源的第一集播放页拿到源名
+                // 请求第一集拿 from 字段
                 var srcName = '播放源' + (s + 1);
                 try {
-                    var firstEp = eps[0].url;
-                    var firstRaw = request(firstEp);
+                    var firstRaw = request(eps[0].url);
                     if (firstRaw) {
-                        var fm = firstRaw.match(/"from":"([^"]+)"/);
-                        if (fm) srcName = fm[1];
+                        // 用 regex literal: \\{ 是反斜杠+花括号？不对！
+                        // 在 regex literal 里，\{ 才是匹配字面 {
+                        var pm = firstRaw.match(/player_aaaa=(\{.*?\})<\//);
+                        if (pm) {
+                            var obj = JSON.parse(pm[1]);
+                            if (obj && obj.from) srcName = obj.from;
+                        }
                     }
-                } catch(e) {}
+                } catch (e) {}
 
                 var epStrs = [];
-                for (var e = 0; e < eps.length; e++) {
-                    epStrs.push(eps[e].name + '$' + eps[e].url);
+                for (var i = 0; i < eps.length; i++) {
+                    epStrs.push(eps[i].name + '$' + eps[i].url);
                 }
                 fromArr.push(srcName);
                 urlArr.push(epStrs.join('#'));
@@ -129,24 +123,28 @@ var rule = {
 
             vod.vod_play_from = fromArr.join('$$$');
             vod.vod_play_url  = urlArr.join('$$$');
-        } catch (e) { }
+            vod.vod_remarks   = fromArr.length + '个播放源';
+        } catch (e) {}
         VOD = vod;
     `,
 
     // ========================================================
     // ===== 播放 =====
     // input = /dsxyyplay/{vodId}-{src}-{ep}.html
-    // 请求播放页 → 正则抽 var player_aaaa 里的 url 字段 (m3u8)
+    // 海洋CMS: var player_aaaa={"url":"https:\/\/xxx","from":"xxx",...}
+    // HTML 里 url 带 JSON.stringify 反斜杠转义
+    // 直接用 JSON.parse 自动处理 \/ → /，最稳
+    // regex literal 里 \{ 匹配字面 {，[\s\S]*? 匹配到最后一个 }
     // ========================================================
     play_parse: true,
     lazy: `js:
         try {
             var raw = request(input);
             if (raw) {
-                // 匹配 player_aaaa 里的 url 字段（反斜杠转义的 JSON）
-                var m = raw.match(/var player_aaaa\\s*=\\s*\\{[\\s\\S]*?"url"\\s*:\\s*"(https?:\\/\\/[^"]+\\.m3u8[^"]*)"/);
-                if (m) {
-                    input = m[1].replace(/\\\\\\//g, '/');
+                var pm = raw.match(/player_aaaa=(\{.*?\})<\//);
+                if (pm) {
+                    var obj = JSON.parse(pm[1]);
+                    if (obj && obj.url) input = obj.url;
                 }
             }
         } catch (e) {}
