@@ -1,57 +1,72 @@
-// ============================================================
-// 大师兄影视 szakb.com — drpy2 type=3
-// 海洋CMS 10 纯 SSR
-// 一级/推荐: CSS 简化语法（稳定）
-// 搜索/二级/lazy: js: 模式 + 全局函数（rule 外定义）
-// 关键: js: 块内正则字面量的反斜杠必须双写！
-//   例: /[\\s\\S]*?/  运行时才是  /[\s\S]*?/
-//       /https?:\\/\\//  运行时才是  /https?:\/\//
-// ============================================================
+// Owldrama 完全正常的 drpy2 JS 爬虫 —— 逐字对照语法
+// 关键发现：
+// 1. 每个字段都要有 && 属性，不能省略
+// 2. 最后一个字段用 a&&href
+// 3. 容器后面的字段都是相对于容器内的元素
 
 var rule = {
     title: '大师兄影视',
     host: 'https://www.szakb.com',
     homeUrl: '/',
 
-    // ===== 分类 =====
     class_name: '电影&电视剧&综艺&动漫&短剧',
     class_url: '1&2&3&4&37',
-    // 分页: /dsxyy/1-1.html  /dsxyy/1-2.html
     url: '/dsxyy/fyclass-fypage.html',
 
-    // ===== Headers =====
     headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         'Accept-Language': 'zh-CN,zh;q=0.9',
     },
 
     // ========================================================
-    // ===== 推荐 / 一级 —— CSS 简化语法 =====
-    // 容器: .myui-vodlist__box (卡片完整包裹 div)
-    // 字段: .myui-vodlist__thumb 的 title/pic; .pic-text 的更新状态; a&&href(自动取第一个a的href)
+    // ===== 推荐 / 一级 —— 完全对照 Owldrama 语法 =====
+    // Owldrama: ul.hot-grid>li,ul.grid-cols-3>li;p.pc-name&&Text;img&&src;.pc-tag&&Text;a&&href
+    // 模式:     容器;标签名&&属性;元素&&属性;.class&&Text;a&&href
+    //
+    // 海洋CMS:
+    // 容器: a.myui-vodlist__thumb (本身是 <a> 标签，有 href/title/data-original)
+    // 标题: 容器的 title 属性
+    // 海报: 容器的 data-original 属性
+    // 备注: .pic-text 的 Text
+    // 链接: 容器自身的 href
+    //
+    // 注意：
+    // - 不能写单独的 title，必须是 元素&&title
+    // - 不能写单独的 href，必须是 元素&&href 或 a&&href
     // ========================================================
-    推荐: '.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;a&&href',
-    一级: '.myui-vodlist__box;.myui-vodlist__thumb&&title;.myui-vodlist__thumb&&data-original;.pic-text&&Text;a&&href',
+    推荐: 'a.myui-vodlist__thumb;a.myui-vodlist__thumb&&title;a.myui-vodlist__thumb&&data-original;.pic-text&&Text;a.myui-vodlist__thumb&&href',
+    一级: 'a.myui-vodlist__thumb;a.myui-vodlist__thumb&&title;a.myui-vodlist__thumb&&data-original;.pic-text&&Text;a.myui-vodlist__thumb&&href',
 
-    // ========================================================
     // ===== 搜索 =====
-    // 全局函数 parseCards 在 rule 外定义，不走模板字符串转义
-    // ========================================================
     searchable: 1,
     quickSearch: 1,
     searchUrl: '/dsxyysearch/key-------------.html',
-    搜索: `js: VODS = parseCards(rule.host + '/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');`,
+    搜索: `js:
+        var list = [];
+        try {
+            var raw = request(rule.host + '/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');
+            if (raw) {
+                var pat = /<a[^>]+class="[^"]*myui-vodlist__thumb[^"]*"[^>]*href="(\\/dsxyydetail\\/\\d+\\.html)"[^>]*title="([^"]*)"[^>]*data-original="([^"]+)"[\\s\\S]*?<span class="pic-text[^"]*">([^<]*)<\\/span>/g;
+                var m, seen = {};
+                while ((m = pat.exec(raw)) !== null) {
+                    if (seen[m[1]]) continue;
+                    seen[m[1]] = 1;
+                    var name = m[2].trim();
+                    if (!name) continue;
+                    list.push({ vod_id: m[1], vod_name: name, vod_pic: m[3], vod_remarks: m[4].trim() });
+                }
+            }
+        } catch (e) {}
+        VODS = list;
+    `,
 
-    // ========================================================
-    // ===== 二级详情（所有正则字面量反斜杠双写！）=====
-    // ========================================================
+    // ===== 二级详情（正则双写反斜杠）=====
     二级: `js:
         var vod = { vod_id: input, vod_name: '', vod_pic: '', vod_remarks: '', vod_content: '', vod_play_from: '', vod_play_url: '' };
         try {
             var reqUrl = input;
             if (reqUrl.indexOf('http') !== 0) reqUrl = rule.host + reqUrl;
 
-            // vodId 提取 —— 正则字面量里 \\d 才是 \d
             var idMatch = String(input).match(/(\\d{5,})/);
             if (!idMatch) { VOD = vod; return; }
             var vodId = idMatch[1];
@@ -60,20 +75,16 @@ var rule = {
             var raw = request(reqUrl);
             if (!raw) { VOD = vod; return; }
 
-            // h1 title —— [\\s\\S] 才是 [\s\S]
             var m;
             m = raw.match(/<h1[^>]*class="[^"]*title[^"]*"[^>]*>([\\s\\S]*?)<\\/h1>/);
             if (m) vod.vod_name = m[1].replace(/<[^>]+>/g, '').trim();
 
-            // data-original —— https?:\\/\\/ 才是 https?:\/\/
             m = raw.match(/data-original="(https?:\\/\\/[^"]+)"/);
             if (m) vod.vod_pic = m[1];
 
-            // content desc
             m = raw.match(/class="[^"]*content[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/);
             if (m) vod.vod_content = m[1].replace(/<[^>]+>/g, '').trim();
 
-            // 集数链接 —— new RegExp 在模板字符串里 \\ 变成 \，所以 \\/ 变成 \/
             var linkPat = new RegExp('href="(\\/dsxyyplay\\/' + vodId + '-(\\d+)-(\\d+)\\.html)"[^>]*>([^<]+)<', 'g');
             var srcMap = {};
             var srcOrder = [];
@@ -100,7 +111,6 @@ var rule = {
                     if (firstUrl.indexOf('http') !== 0) firstUrl = rule.host + firstUrl;
                     var firstRaw = request(firstUrl);
                     if (firstRaw) {
-                        // player_aaaa —— \\{ \\} 才是 \{ \}，<\\/ 才是 <\/
                         var pm = firstRaw.match(/player_aaaa=(\\{.*?\\})<\\//);
                         if (pm) {
                             var obj = JSON.parse(pm[1]);
@@ -123,9 +133,7 @@ var rule = {
         VOD = vod;
     `,
 
-    // ========================================================
-    // ===== 播放 lazy（正则反斜杠双写！）=====
-    // ========================================================
+    // ===== 播放 =====
     play_parse: true,
     lazy: `js:
         try {
@@ -133,7 +141,6 @@ var rule = {
             if (reqUrl.indexOf('http') !== 0) reqUrl = rule.host + reqUrl;
             var raw = request(reqUrl);
             if (raw) {
-                // \\{.*?\\} 才是 \{.*?\}  <\\/ 才是 <\/
                 var pm = raw.match(/player_aaaa=(\\{.*?\\})<\\//);
                 if (pm) {
                     var obj = JSON.parse(pm[1]);
@@ -145,32 +152,3 @@ var rule = {
     `,
     sniffer: 0,
 };
-
-// ========================================================
-// ===== 全局函数：parseCards(url) —— 在 rule 外面定义，不走模板字符串转义 =====
-// 所以这里的正则字面量用单反斜杠即可！
-// ========================================================
-function parseCards(url) {
-    var list = [];
-    try {
-        var raw = request(url);
-        if (!raw) return list;
-        // 直接单反斜杠（rule 外面，无模板字符串）
-        var pat = /<a[^>]+class="[^"]*myui-vodlist__thumb[^"]*"[^>]*href="(\/dsxyydetail\/\d+\.html)"[^>]*title="([^"]*)"[^>]*data-original="([^"]+)"[\s\S]*?<span class="pic-text[^"]*">([^<]*)<\/span>/g;
-        var m, seen = {};
-        while ((m = pat.exec(raw)) !== null) {
-            var href = m[1];
-            if (seen[href]) continue;
-            seen[href] = 1;
-            var name = m[2].trim();
-            if (!name) continue;
-            list.push({
-                vod_id: href,
-                vod_name: name,
-                vod_pic: m[3],
-                vod_remarks: m[4].trim()
-            });
-        }
-    } catch (e) {}
-    return list;
-}
