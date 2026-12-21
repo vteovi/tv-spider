@@ -1,8 +1,11 @@
-// Owldrama 完全正常的 drpy2 JS 爬虫 —— 逐字对照语法
-// 关键发现：
-// 1. 每个字段都要有 && 属性，不能省略
-// 2. 最后一个字段用 a&&href
-// 3. 容器后面的字段都是相对于容器内的元素
+// ============================================================
+// 大师兄影视 szakb.com — 完全对照 Owldrama 写法
+// Owldrama 完全正常，逐字照搬它的模式：
+// 1. 容器用 tag>class 父子选择器
+// 2. 字段用 tag.class&&attr (不带 . 开头)
+// 3. 二级直接 request(input) — 假设 drpy2 已拼好 rule.host
+// 4. js: 块内正则反斜杠双写
+// ============================================================
 
 var rule = {
     title: '大师兄影视',
@@ -19,23 +22,18 @@ var rule = {
     },
 
     // ========================================================
-    // ===== 推荐 / 一级 —— 完全对照 Owldrama 语法 =====
+    // ===== 推荐 / 一级 —— 100% 对照 Owldrama 语法 =====
     // Owldrama: ul.hot-grid>li,ul.grid-cols-3>li;p.pc-name&&Text;img&&src;.pc-tag&&Text;a&&href
-    // 模式:     容器;标签名&&属性;元素&&属性;.class&&Text;a&&href
-    //
-    // 海洋CMS:
-    // 容器: a.myui-vodlist__thumb (本身是 <a> 标签，有 href/title/data-original)
-    // 标题: 容器的 title 属性
-    // 海报: 容器的 data-original 属性
-    // 备注: .pic-text 的 Text
-    // 链接: 容器自身的 href
-    //
-    // 注意：
-    // - 不能写单独的 title，必须是 元素&&title
-    // - 不能写单独的 href，必须是 元素&&href 或 a&&href
+    //                                                               ↑ tag.class  ↑ tag      ↑ .class  ↑ a
+    // szakb:
+    // 容器: ul.myui-vodlist>li.col-lg-8.col-md-6.col-sm-4.col-xs-3  (父子选择器 >)
+    // name: a.myui-vodlist__thumb&&title                              (tag.class&&attr)
+    // pic:  a.myui-vodlist__thumb&&data-original                      (tag.class&&attr)
+    // rem:  .pic-text&&Text                                           (.class&&Text)
+    // href: a&&href                                                    (a&&href)
     // ========================================================
-    推荐: 'a.myui-vodlist__thumb;a.myui-vodlist__thumb&&title;a.myui-vodlist__thumb&&data-original;.pic-text&&Text;a.myui-vodlist__thumb&&href',
-    一级: 'a.myui-vodlist__thumb;a.myui-vodlist__thumb&&title;a.myui-vodlist__thumb&&data-original;.pic-text&&Text;a.myui-vodlist__thumb&&href',
+    推荐: 'ul.myui-vodlist>li.col-lg-8.col-md-6.col-sm-4.col-xs-3;a.myui-vodlist__thumb&&title;a.myui-vodlist__thumb&&data-original;.pic-text&&Text;a&&href',
+    一级: 'ul.myui-vodlist>li.col-lg-8.col-md-6.col-sm-4.col-xs-3;a.myui-vodlist__thumb&&title;a.myui-vodlist__thumb&&data-original;.pic-text&&Text;a&&href',
 
     // ===== 搜索 =====
     searchable: 1,
@@ -44,7 +42,7 @@ var rule = {
     搜索: `js:
         var list = [];
         try {
-            var raw = request(rule.host + '/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');
+            var raw = request('/dsxyysearch/' + encodeURIComponent(KEY) + '-------------.html');
             if (raw) {
                 var pat = /<a[^>]+class="[^"]*myui-vodlist__thumb[^"]*"[^>]*href="(\\/dsxyydetail\\/\\d+\\.html)"[^>]*title="([^"]*)"[^>]*data-original="([^"]+)"[\\s\\S]*?<span class="pic-text[^"]*">([^<]*)<\\/span>/g;
                 var m, seen = {};
@@ -60,20 +58,20 @@ var rule = {
         VODS = list;
     `,
 
-    // ===== 二级详情（正则双写反斜杠）=====
+    // ===== 二级详情 =====
+    // Owldrama: var html = request(input); ← 直接 request
+    // input 可能是相对路径或绝对路径，drpy2 会拼 host
     二级: `js:
         var vod = { vod_id: input, vod_name: '', vod_pic: '', vod_remarks: '', vod_content: '', vod_play_from: '', vod_play_url: '' };
         try {
-            var reqUrl = input;
-            if (reqUrl.indexOf('http') !== 0) reqUrl = rule.host + reqUrl;
+            // Owldrama 直接 request(input) — 我也一样
+            var raw = request(input);
+            if (!raw || raw.length < 1000) { VOD = vod; return; }
 
             var idMatch = String(input).match(/(\\d{5,})/);
             if (!idMatch) { VOD = vod; return; }
             var vodId = idMatch[1];
             vod.vod_id = vodId;
-
-            var raw = request(reqUrl);
-            if (!raw) { VOD = vod; return; }
 
             var m;
             m = raw.match(/<h1[^>]*class="[^"]*title[^"]*"[^>]*>([\\s\\S]*?)<\\/h1>/);
@@ -107,9 +105,8 @@ var rule = {
 
                 var srcName = '播放源' + (s + 1);
                 try {
-                    var firstUrl = eps[0].url;
-                    if (firstUrl.indexOf('http') !== 0) firstUrl = rule.host + firstUrl;
-                    var firstRaw = request(firstUrl);
+                    // Owldrama 调 API 也是直接 request 相对路径
+                    var firstRaw = request(eps[0].url);
                     if (firstRaw) {
                         var pm = firstRaw.match(/player_aaaa=(\\{.*?\\})<\\//);
                         if (pm) {
@@ -137,9 +134,7 @@ var rule = {
     play_parse: true,
     lazy: `js:
         try {
-            var reqUrl = input;
-            if (reqUrl.indexOf('http') !== 0) reqUrl = rule.host + reqUrl;
-            var raw = request(reqUrl);
+            var raw = request(input);
             if (raw) {
                 var pm = raw.match(/player_aaaa=(\\{.*?\\})<\\//);
                 if (pm) {
